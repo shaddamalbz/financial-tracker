@@ -1,0 +1,264 @@
+/* ==========================================================================
+   Manga theme  ([data-style="manga"] on <html>)
+   --------------------------------------------------------------------------
+   Promoted from the design system's playground skin to a real theme:
+   1. Remaps the ds semantic tokens (ink, paper, accent), so every ds
+      component picks it up without changes.
+   2. Re-skins ds components with ink outlines and hard offset shadows.
+   3. Screentone + focus lines as a fixed page texture.
+   Bursts (ドン!) live in mangaFx.ts. Numbers stay plain and high-contrast:
+   the fun is in the frame, never in the data.
+   ========================================================================== */
+
+:root[data-style="manga"] {
+  --ink: light-dark(#14121f, #f3f0ff);
+  --paper: light-dark(#ffffff, #1d1b29);
+  --accent: light-dark(#5b4bff, #8f82ff);
+  --accent-soft: light-dark(#e9e6ff, #2c2850);
+  --on-accent: light-dark(#ffffff, #120f24);
+  --tone: light-dark(rgb(20 18 31 / 0.16), rgb(243 240 255 / 0.1));
+  --spark: #ffd84d;
+  --spark-alt: #ff8fd6;
+  --mg-o: 3px; /* hard shadow offset */
+  --mg-line: 2.5px; /* ink line weight */
+
+  --color-bg: light-dark(#f4f2fb, #12111b);
+  --color-bg-subtle: light-dark(#ebe8f7, #191725);
+  --color-surface: var(--paper);
+  --color-surface-raised: var(--paper);
+  --color-surface-sunken: light-dark(#f4f2fb, #171523);
+  --color-border: light-dark(rgb(20 18 31 / 0.14), rgb(243 240 255 / 0.14));
+  --color-border-strong: var(--ink);
+  --color-border-control: var(--ink);
+  --color-text: var(--ink);
+  --color-text-muted: light-dark(#4f4b63, #b9b4d4);
+  --color-solid: var(--accent);
+  --color-on-solid: var(--on-accent);
+  --color-ring: var(--accent);
+  --color-overlay: light-dark(rgb(20 18 31 / 0.45), rgb(0 0 0 / 0.65));
+
+  /* Money: income is green, spending stays ink (no red alarm on every coffee) */
+  --money-in: light-dark(#087443, #5fe0a0);
+  --money-warn: light-dark(#b42318, #ff9592);
+
+  --chart-grid: light-dark(rgb(20 18 31 / 0.1), rgb(243 240 255 / 0.1));
+  --chart-axis: var(--ink);
+}
+
+/* ---- Page texture: screentone corners + faint focus lines ---- */
+[data-style="manga"] body::before,
+[data-style="manga"] body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+[data-style="manga"] body::before {
+  background-image: radial-gradient(var(--tone) 1.2px, transparent 1.6px);
+  background-size: 7px 7px;
+  mask-image:
+    linear-gradient(160deg, #000, transparent 30%),
+    linear-gradient(-20deg, #000, transparent 25%);
+}
+[data-style="manga"] body::after {
+  background: repeating-conic-gradient(from 0deg at 50% 0%, var(--tone) 0deg 0.5deg, transparent 0.5deg 6deg);
+  mask-image: radial-gradient(ellipse at 50% 0%, transparent 40%, #000 120%);
+  opacity: 0.5;
+}
+
+/* ---- Buttons: ink outline, hard shadow, press = slam into the page ---- */
+[data-style="manga"] .ds-button:not([data-variant="ghost"]) {
+  --_ring: none;
+  border: var(--mg-line) solid var(--ink);
+  box-shadow: var(--mg-o) var(--mg-o) 0 var(--_sh, var(--ink));
+  font-weight: 800;
+  letter-spacing: 0;
+  transition:
+    translate var(--duration-fast) var(--ease-standard),
+    box-shadow var(--duration-fast) var(--ease-standard),
+    background-color var(--duration-fast) var(--ease-standard);
+}
+[data-style="manga"] .ds-button[data-variant="solid"] {
+  font-style: italic;
+}
+[data-style="manga"] .ds-button[data-variant="outline"] {
+  --_sh: var(--accent);
+}
+[data-style="manga"] .ds-button:not([data-variant="ghost"]):active:not(:disabled) {
+  scale: none;
+  translate: var(--mg-o) var(--mg-o);
+  box-shadow: 0 0 0 var(--ink);
+}
+[data-style="manga"] .ds-button[data-variant="ghost"] {
+  font-weight: 700;
+}
+
+/* ---- Inputs ---- */
+[data-style="manga"] .ds-control-box {
+  --_radius: 10px;
+  box-shadow:
+    inset 0 0 0 2px var(--_border),
+    2px 2px 0 var(--ink);
+}
+
+/* ---- Dialogs / sheets: inked panel ---- */
+[data-style="manga"] .ds-dialog {
+  border: 3px solid var(--ink);
+  box-shadow: 6px 6px 0 var(--accent);
+}
+[data-style="manga"] .ds-dialog[data-placement="bottom"] {
+  border-bottom: 0;
+  box-shadow: 0 -4px 0 var(--accent);
+}
+[data-style="manga"] .ds-dialog[data-placement="bottom"]::before {
+  background: var(--ink);
+  height: 5px;
+}
+[data-style="manga"] .ds-dialog-title {
+  font-weight: 800;
+  font-style: italic;
+}
+
+/* ---- Cards (app surface) ---- */
+[data-style="manga"] .card {
+  background: var(--paper);
+  border: var(--mg-line) solid var(--ink);
+  border-radius: 16px;
+  box-shadow: calc(var(--mg-o) + 1px) calc(var(--mg-o) + 1px) 0 var(--ink);
+}
+[data-style="manga"] .card[data-tone="accent"] {
+  box-shadow: calc(var(--mg-o) + 2px) calc(var(--mg-o) + 2px) 0 var(--accent);
+}
+
+/* Hero: accent panel with its own screentone, and a "line boil" outline
+   (3 noise seeds stepped at ~8fps on a pseudo-element, so the ink wobbles
+   like redrawn animation frames while the numbers stay perfectly still). */
+[data-style="manga"] .hero {
+  position: relative;
+  isolation: isolate;
+  border: 0;
+  box-shadow: none;
+  background: none;
+  color: var(--on-accent);
+}
+[data-style="manga"] .hero::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border: 3px solid var(--ink);
+  border-radius: 18px;
+  background:
+    radial-gradient(rgb(255 255 255 / 0.22) 1.3px, transparent 1.7px) 0 0 / 8px 8px,
+    var(--accent);
+  box-shadow: 6px 6px 0 var(--ink);
+  filter: url(#mg-boil-0);
+  animation: mg-boil 0.4s steps(1) infinite;
+}
+@keyframes mg-boil {
+  33% {
+    filter: url(#mg-boil-1);
+  }
+  67% {
+    filter: url(#mg-boil-2);
+  }
+}
+
+[data-style="manga"] .title {
+  font-weight: 800;
+  font-style: italic;
+  letter-spacing: -0.01em;
+}
+
+/* ---- Bursts (pieces made per event by mangaFx.ts) ---- */
+.mg-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  pointer-events: none;
+  overflow: hidden;
+}
+.mg-fx {
+  position: absolute;
+  width: 0;
+  height: 0;
+}
+.mg-fx > * {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+.mg-fx svg {
+  display: block;
+  overflow: visible;
+}
+.mg-lines line {
+  stroke: var(--ink);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+}
+.mg-sfx {
+  transform-origin: 50% 100%;
+  font-family: "Dela Gothic One", "Hiragino Sans", "Yu Gothic", "Noto Sans JP", sans-serif;
+  font-size: 32px;
+  line-height: 1;
+  white-space: nowrap;
+  color: #fff;
+  -webkit-text-stroke: 7px #14121f;
+  paint-order: stroke fill;
+  text-shadow: 3px 3px 0 var(--accent);
+}
+.mg-sfx-big {
+  font-size: 44px;
+}
+.mg-sfx-gold {
+  color: var(--spark);
+  text-shadow: 3px 3px 0 #ff8fd6;
+}
+.mg-puff svg,
+.mg-spark svg {
+  width: 100%;
+  height: auto;
+}
+.mg-cloud-line {
+  fill: var(--paper);
+  stroke: var(--ink);
+  stroke-width: 3;
+}
+.mg-cloud-fill {
+  fill: var(--paper);
+}
+.mg-spark path {
+  fill: var(--spark);
+  stroke: #14121f;
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+.mg-spark-alt path {
+  fill: var(--spark-alt);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-style="manga"] .hero::before {
+    animation: none;
+    filter: none;
+  }
+  [data-style="manga"] .ds-button:not([data-variant="ghost"]):active:not(:disabled) {
+    translate: none;
+  }
+}
+
+@media (forced-colors: active) {
+  [data-style="manga"] body::before,
+  [data-style="manga"] body::after {
+    display: none;
+  }
+  [data-style="manga"] .hero::before {
+    background: Canvas;
+    border-color: CanvasText;
+  }
+  [data-style="manga"] .hero {
+    color: CanvasText;
+  }
+}

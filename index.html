@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en" data-style="manga" data-density="comfortable">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Kas</title>
+    <meta name="description" content="Offline money tracker: watch your accounts grow, payday to payday." />
+    <meta name="theme-color" content="#f4f2fb" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#12111b" media="(prefers-color-scheme: dark)" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="Kas" />
+    <!-- Apply the saved theme before first paint (no flash) -->
+    <script>
+      try {
+        var t = localStorage.getItem("kas-theme");
+        if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
+      } catch (e) {}
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..800&display=swap" rel="stylesheet" />
+  </head>
+  <body>
+    <!-- Line-boil noise for the Manga hero outline (see theme/manga.css) -->
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true" focusable="false">
+      <filter id="mg-boil-0" x="-10%" y="-10%" width="120%" height="120%">
+        <feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="1" />
+        <feDisplacementMap in="SourceGraphic" scale="3" />
+      </filter>
+      <filter id="mg-boil-1" x="-10%" y="-10%" width="120%" height="120%">
+        <feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="2" />
+        <feDisplacementMap in="SourceGraphic" scale="3" />
+      </filter>
+      <filter id="mg-boil-2" x="-10%" y="-10%" width="120%" height="120%">
+        <feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="2" seed="3" />
+        <feDisplacementMap in="SourceGraphic" scale="3" />
+      </filter>
+    </svg>
+    <div id="root"></div>
+    <noscript>Kas needs JavaScript to run.</noscript>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
