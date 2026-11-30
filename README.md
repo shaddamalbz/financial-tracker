@@ -54,6 +54,7 @@ symbols.
 |---|---|
 | Money put in | The investment account's ledger balance: starting balance + transfers in − transfers out. |
 | Market value | Holdings × last fetched price (IDX: 1 lot = 100 shares). Counted in net worth. |
+| US stocks | Shares (fractions allowed) × dollar price × today's USD/IDR rate. Profit splits into the stock's move and the dollar's move when you enter the Rupiah you paid. |
 | Profit | Market value − money put in (or, if none is recorded, − cost from average prices). |
 | History | One snapshot per day prices refresh; the growth chart uses them for past days. |
 | Offline | The last prices are kept and shown with their time. |

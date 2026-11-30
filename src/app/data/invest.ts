@@ -16,6 +16,9 @@ export const SHARES_PER_LOT = 100;
 
 export const quoteKey = (h: Pick<Holding, "kind" | "symbol">) => `${h.kind}:${h.symbol.trim().toUpperCase()}`;
 
+/** Quote key of the Rupiah price of one US dollar. */
+export const USD_KEY = "fx:USD";
+
 /** Shares or coins actually held (IDX quantities are in lots). */
 export const unitsOf = (h: Holding) => (h.kind === "idx" ? h.quantity * SHARES_PER_LOT : h.quantity);
 
@@ -32,6 +35,10 @@ export interface HoldingValue {
   /** Change since the previous close (stocks) or 24 h ago (crypto) */
   dayChange: number | null;
   quote?: Quote;
+  /** US stocks: profit from the stock's own move, at today's dollar rate */
+  stockGain?: number | null;
+  /** US stocks: profit from the dollar's move since you bought (needs costIdr) */
+  fxGain?: number | null;
 }
 
 export function valueHolding(h: Holding, quotes: Record<string, Quote>): HoldingValue {
@@ -45,9 +52,24 @@ export function valueHolding(h: Holding, quotes: Record<string, Quote>): Holding
   const units = unitsOf(h);
   const price = quote?.price ?? null;
   const value = price !== null ? Math.round(price * units) : null;
+  const dayChange = quote?.prevClose ? Math.round((quote.price - quote.prevClose) * units) : null;
+  if (h.kind === "us") {
+    /* Two things move a US stock's Rupiah value: the stock (in dollars) and
+       the dollar itself. Value is always shares × dollar price × today's rate.
+       - stock part:    (price now − average price) in $, at today's rate
+       - currency part: what's left of the Rupiah profit, which needs the
+                        Rupiah actually paid (costIdr). Without it, cost is the
+                        dollar average at today's rate: stock part only. */
+    const usd = quotes[USD_KEY]?.price;
+    const costAtToday = usd && h.avgPrice ? Math.round(h.avgPrice * units * usd) : 0;
+    const cost = h.costIdr ?? costAtToday;
+    const gain = value !== null && cost > 0 ? value - cost : null;
+    const stockGain = value !== null && costAtToday > 0 ? value - costAtToday : null;
+    const fxGain = gain !== null && stockGain !== null && h.costIdr ? gain - stockGain : null;
+    return { holding: h, price, value, cost, gain, gainPct: gain !== null ? gain / cost : null, dayChange, quote, stockGain, fxGain };
+  }
   const cost = Math.round(h.avgPrice * units);
   const gain = value !== null && cost > 0 ? value - cost : null;
-  const dayChange = quote?.prevClose ? Math.round((quote.price - quote.prevClose) * units) : null;
   return { holding: h, price, value, cost, gain, gainPct: gain !== null ? gain / cost : null, dayChange, quote };
 }
 
@@ -171,6 +193,10 @@ export function valueRows<R extends { date: ISODate; total: number }>(data: AppD
 /** "0,00001" · "1,5" · "1.200": quantities in Indonesian style, up to 8 decimals. */
 const qty = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 8 });
 export const fmtQty = (n: number) => qty.format(n);
+
+const dollars = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 2 });
+/** $187.42 */
+export const fmtUsd = (n: number) => dollars.format(n);
 
 /** Price per share / coin: whole Rupiah, or a few significant digits for tiny coins. */
 const small = new Intl.NumberFormat("id-ID", { maximumSignificantDigits: 4 });

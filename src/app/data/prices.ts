@@ -1,12 +1,13 @@
 import type { Holding, Quote } from "./types";
-import { quoteKey } from "./invest";
+import { USD_KEY, quoteKey } from "./invest";
 
 /* ==========================================================================
    Prices. Only ticker symbols ever leave the phone, never what you hold.
    - Crypto: Binance's public market data (no account, no key) in USDT,
      converted to Rupiah with the USDT/IDR rate from CoinGecko.
-   - IDX stocks: Yahoo Finance through Kas's own tiny proxy (worker/), since
-     Yahoo refuses requests from web pages.
+   - IDX and US stocks: Yahoo Finance through Kas's own tiny proxy (worker/),
+     since Yahoo refuses requests from web pages. US prices come in dollars
+     and are converted with Yahoo's USD/IDR rate (IDR=X) from the same call.
    ========================================================================== */
 
 /** The deployed worker (worker/ in this repo). Settings → Investments can override it. */
@@ -120,22 +121,35 @@ interface ProxyReply {
   errors?: Record<string, string>;
 }
 
-async function stockQuotes(symbols: string[], server: string, out: FetchResult) {
+async function stockQuotes(idx: string[], us: string[], server: string, out: FetchResult) {
   if (!server) {
     out.errors.push("Stock prices need the price server: set it in Settings → Investments.");
     return;
   }
   const at = Date.now();
+  // Yahoo symbols: BBCA → BBCA.JK; US tickers as they are; IDR=X is the dollar rate
+  const ask = [...idx.map((s) => `${s}.JK`), ...us, ...(us.length ? ["IDR=X"] : [])];
   try {
-    const url = `${server.replace(/\/+$/, "")}/quotes?s=${symbols.map((s) => `${s}.JK`).join(",")}`;
-    const j = (await getJSON(url)) as ProxyReply;
+    const j = (await getJSON(`${server.replace(/\/+$/, "")}/quotes?s=${ask.map(encodeURIComponent).join(",")}`)) as ProxyReply;
     const missing: string[] = [];
-    for (const s of symbols) {
+    for (const s of idx) {
       const q = j.quotes?.[`${s}.JK`];
       if (q && q.currency === "IDR") out.quotes[`idx:${s}`] = { price: q.price, prevClose: q.prevClose ?? undefined, at };
       else missing.push(s);
     }
-    if (missing.length) out.errors.push(`No IDX price for: ${missing.join(", ")}`);
+    if (us.length) {
+      const fx = j.quotes?.["IDR=X"]?.price;
+      if (!fx) out.errors.push("Couldn't get the dollar rate for US stocks.");
+      else {
+        out.quotes[USD_KEY] = { price: fx, at };
+        for (const s of us) {
+          const q = j.quotes?.[s];
+          if (q && q.currency === "USD") out.quotes[`us:${s}`] = { price: q.price * fx, prevClose: q.prevClose ? q.prevClose * fx : undefined, at };
+          else missing.push(s);
+        }
+      }
+    }
+    if (missing.length) out.errors.push(`No stock price for: ${missing.join(", ")}`);
   } catch {
     out.errors.push("Couldn't reach the stock price server.");
   }
@@ -146,11 +160,12 @@ export async function fetchQuotes(holdings: Holding[], server?: string): Promise
   const symbolsOf = (kind: Holding["kind"]) => [...new Set(holdings.filter((h) => h.kind === kind).map((h) => quoteKey(h).slice(kind.length + 1)).filter(Boolean))];
   const crypto = symbolsOf("crypto");
   const stocks = symbolsOf("idx");
-  if (!crypto.length && !stocks.length) return out;
+  const us = symbolsOf("us");
+  if (!crypto.length && !stocks.length && !us.length) return out;
   if (!navigator.onLine) return { ...out, offline: true };
   await Promise.all([
     crypto.length ? cryptoQuotes(crypto, out) : null,
-    stocks.length ? stockQuotes(stocks, server?.trim() || DEFAULT_PRICE_SERVER, out) : null,
+    stocks.length || us.length ? stockQuotes(stocks, us, server?.trim() || DEFAULT_PRICE_SERVER, out) : null,
   ]);
   return out;
 }

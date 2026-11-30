@@ -1,6 +1,6 @@
 import * as React from "react";
 import { Button, PlusIcon, chartColor } from "../../ds";
-import { accountValues, basisOf, fmtPrice, fmtQty, type AccountValue, type HoldingValue } from "../data/invest";
+import { accountValues, basisOf, fmtPrice, fmtQty, fmtUsd, type AccountValue, type HoldingValue } from "../data/invest";
 import { refreshPrices } from "../data/store";
 import type { Account, AppData } from "../data/types";
 import { fmtDay, today, toISO } from "../lib/dates";
@@ -42,7 +42,9 @@ export function HoldingRow({ hv, account, onOpen }: { hv: HoldingValue; account?
   const what =
     h.kind === "idx"
       ? `${fmtQty(h.quantity)} lot${h.avgPrice ? ` · avg ${fmtPrice(h.avgPrice)}` : ""}`
-      : h.kind === "crypto"
+      : h.kind === "us"
+        ? `${fmtQty(h.quantity)} ${h.quantity === 1 ? "share" : "shares"}${h.avgPrice ? ` · avg ${fmtUsd(h.avgPrice)}` : ""}`
+        : h.kind === "crypto"
         ? `${fmtQty(h.quantity)} ${h.symbol}${hv.price !== null ? ` · ${fmtPrice(hv.price)}` : ""}`
         : "Value you typed in";
   return (

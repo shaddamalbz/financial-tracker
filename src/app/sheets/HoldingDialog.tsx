@@ -1,6 +1,6 @@
 import * as React from "react";
 import { Button, Dialog, DialogBody, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Field, Input } from "../../ds";
-import { SHARES_PER_LOT, fmtPrice, fmtQty, parseQty, valueHolding } from "../data/invest";
+import { SHARES_PER_LOT, USD_KEY, fmtPrice, fmtQty, fmtUsd, parseQty, valueHolding } from "../data/invest";
 import { refreshPrices, removeHolding, saveHolding, useData } from "../data/store";
 import type { Holding, HoldingKind } from "../data/types";
 import { rp } from "../lib/format";
@@ -27,6 +27,7 @@ export function HoldingDialog({ target, onClose }: { target: HoldingTarget | nul
 
 const TICKER: Record<Exclude<HoldingKind, "other">, RegExp> = {
   idx: /^[A-Z][A-Z0-9-]{1,9}$/,
+  us: /^[A-Z][A-Z0-9.-]{0,9}$/,
   crypto: /^[A-Z0-9]{2,12}$/,
 };
 
@@ -41,12 +42,16 @@ function HoldingForm({ target, onDone }: { target: HoldingTarget; onDone: () => 
   const [symbol, setSymbol] = React.useState(existing?.symbol ?? "");
   const [lots, setLots] = React.useState(existing?.kind === "idx" ? existing.quantity : 0);
   const [coins, setCoins] = React.useState(existing?.kind === "crypto" ? fmtQty(existing.quantity).replace(/\./g, "") : "");
-  const [avg, setAvg] = React.useState(existing && existing.kind !== "other" ? Math.round(existing.avgPrice) : 0);
+  const [avg, setAvg] = React.useState(existing && (existing.kind === "idx" || existing.kind === "crypto") ? Math.round(existing.avgPrice) : 0);
+  // US stocks: fractional shares and a dollar average, typed as text ("0,5", "187.42")
+  const [shares, setShares] = React.useState(existing?.kind === "us" ? fmtQty(existing.quantity).replace(/\./g, "") : "");
+  const [avgUsd, setAvgUsd] = React.useState(existing?.kind === "us" && existing.avgPrice ? String(existing.avgPrice).replace(".", ",") : "");
+  const [paidIdr, setPaidIdr] = React.useState(existing?.kind === "us" ? (existing.costIdr ?? 0) : 0);
   const [worth, setWorth] = React.useState(existing?.kind === "other" ? (existing.manualValue ?? 0) : 0);
   const [putIn, setPutIn] = React.useState(existing?.kind === "other" ? existing.avgPrice : 0);
 
   const sym = symbol.trim().toUpperCase();
-  const quantity = kind === "idx" ? lots : kind === "crypto" ? parseQty(coins) : 1;
+  const quantity = kind === "idx" ? lots : kind === "us" ? parseQty(shares) : kind === "crypto" ? parseQty(coins) : 1;
   const valid = kind === "other" ? sym.length > 0 && worth > 0 : TICKER[kind].test(sym) && quantity > 0;
 
   const draft: Holding = {
@@ -55,11 +60,13 @@ function HoldingForm({ target, onDone }: { target: HoldingTarget; onDone: () => 
     kind,
     symbol: kind === "other" ? symbol.trim() : sym,
     quantity,
-    avgPrice: kind === "other" ? putIn : avg,
+    avgPrice: kind === "other" ? putIn : kind === "us" ? parseQty(avgUsd) : avg,
     manualValue: kind === "other" ? worth : undefined,
+    costIdr: kind === "us" && paidIdr > 0 ? paidIdr : undefined,
     updatedAt: 0,
   };
   const preview = valueHolding(draft, data.settings.quotes);
+  const usdRate = data.settings.quotes[USD_KEY]?.price;
 
   const save = () => {
     if (!valid) return;
@@ -90,7 +97,8 @@ function HoldingForm({ target, onDone }: { target: HoldingTarget; onDone: () => 
           value={kind}
           onChange={setKind}
           options={[
-            { value: "idx", label: "Stock" },
+            { value: "idx", label: "IDX" },
+            { value: "us", label: "US" },
             { value: "crypto", label: "Crypto" },
             { value: "other", label: "Other" },
           ]}
@@ -124,6 +132,39 @@ function HoldingForm({ target, onDone }: { target: HoldingTarget; onDone: () => 
             </Field>
             <Field label="Average price per share" description="Ajaib shows it as “Harga rata-rata”.">
               <MoneyInput value={avg} onValueChange={setAvg} />
+            </Field>
+          </>
+        )}
+
+        {kind === "us" && (
+          <>
+            <Field label="Ticker" description="The US symbol, like AAPL, NVDA or VOO.">
+              <Input
+                value={symbol}
+                onChange={(e) => setSymbol(e.currentTarget.value.toUpperCase().replace(/[^A-Z0-9.-]/g, ""))}
+                placeholder="AAPL"
+                maxLength={10}
+                autoCapitalize="characters"
+                autoComplete="off"
+                spellCheck={false}
+                data-autofocus={existing ? undefined : ""}
+              />
+            </Field>
+            <Field label="Shares" description="Fractions are fine, like 0,25. Use a comma or a dot for decimals.">
+              <Input value={shares} onChange={(e) => setShares(e.currentTarget.value.replace(/[^0-9.,]/g, ""))} inputMode="decimal" placeholder="0,5" autoComplete="off" />
+            </Field>
+            <Field label="Average price per share (USD, optional)" description="In dollars, as Ajaib shows it. Profit is converted at today's rate.">
+              <Input
+                value={avgUsd}
+                onChange={(e) => setAvgUsd(e.currentTarget.value.replace(/[^0-9.,]/g, ""))}
+                inputMode="decimal"
+                placeholder="187,42"
+                autoComplete="off"
+                start={<span className="input-prefix">$</span>}
+              />
+            </Field>
+            <Field label="Total paid in Rupiah (optional)" description="What left your bank for these shares. Lets Kas show how much of your profit is the dollar's move.">
+              <MoneyInput value={paidIdr} onValueChange={setPaidIdr} />
             </Field>
           </>
         )}
@@ -169,7 +210,11 @@ function HoldingForm({ target, onDone }: { target: HoldingTarget; onDone: () => 
           <p className="hint">
             {preview.price !== null ? (
               <>
-                {sym} is <strong>{fmtPrice(preview.price)}</strong> now, so this is worth <strong>{rp(preview.value ?? 0)}</strong>
+                {sym} is{" "}
+                <strong>
+                  {kind === "us" && usdRate ? `${fmtUsd(preview.price / usdRate)} (${fmtPrice(preview.price)} at Rp ${fmtQty(Math.round(usdRate))}/$)` : fmtPrice(preview.price)}
+                </strong>{" "}
+                now, so this is worth <strong>{rp(preview.value ?? 0)}</strong>
                 {preview.gain !== null && (
                   <>
                     {" "}
@@ -177,6 +222,13 @@ function HoldingForm({ target, onDone }: { target: HoldingTarget; onDone: () => 
                   </>
                 )}
                 .
+                {preview.fxGain != null && preview.stockGain != null && (
+                  <>
+                    {" "}
+                    Of that, <strong>{rp(preview.stockGain, { sign: true })}</strong> is the stock and <strong>{rp(preview.fxGain, { sign: true })}</strong> is the dollar's move.
+                  </>
+                )}
+                {kind === "us" && preview.fxGain == null && preview.gain !== null && <> Add what you paid in Rupiah to include the dollar's move.</>}
               </>
             ) : (
               <>Kas looks up the {sym} price when you save (needs internet).</>

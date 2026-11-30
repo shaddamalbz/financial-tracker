@@ -76,10 +76,12 @@ export interface Bill {
    (transfers in − out); its holdings say what that money is worth now.
    -------------------------------------------------------------------------- */
 
-/** "idx": Indonesian stock, priced via the proxy. "crypto": priced via Binance.
+/** "idx": Indonesian stock, priced via the proxy. "us": US stock or ETF
+ *  (Ajaib's US market), priced in dollars via the proxy and converted at
+ *  today's USD/IDR rate. "crypto": priced via Binance.
  *  "other": anything without a price feed (mutual fund, cash waiting in the
  *  account, gold): you type its current value. */
-export type HoldingKind = "idx" | "crypto" | "other";
+export type HoldingKind = "idx" | "us" | "crypto" | "other";
 
 export interface Holding {
   id: string;
@@ -87,12 +89,15 @@ export interface Holding {
   kind: HoldingKind;
   /** "BBCA", "BTC", or a free name for "other" */
   symbol: string;
-  /** idx: lots (1 lot = 100 shares) · crypto: coins (0.00001) · other: 1 */
+  /** idx: lots (1 lot = 100 shares) · us: shares, fractions allowed (0.5) · crypto: coins (0.00001) · other: 1 */
   quantity: number;
-  /** Average buy price per share / coin, in Rupiah (other: total put in). 0 = unknown. */
+  /** Average buy price per share / coin, in Rupiah; US stocks in US dollars, as
+   *  Ajaib shows it (other: total put in, Rupiah). 0 = unknown. */
   avgPrice: number;
   /** "other" only: what it's worth now, typed by you */
   manualValue?: number;
+  /** "us" only: total Rupiah you paid, so profit includes the dollar's move */
+  costIdr?: number;
   updatedAt: number;
 }
 
