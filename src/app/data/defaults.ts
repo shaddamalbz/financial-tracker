@@ -18,7 +18,7 @@ export const DEFAULT_CATEGORIES: Category[] = [
   { id: "parents", name: "Parents' house", kind: "expense", group: "bill" },
   { id: "family", name: "Family support", kind: "expense", group: "bill" },
   { id: "subscriptions", name: "Subscriptions", kind: "expense", group: "bill" },
-  { id: "fees", name: "Bank admin & fees", kind: "expense", group: "bill" },
+  { id: "fees", name: "Admin & bank fees", kind: "expense", group: "bill" },
   { id: "other", name: "Other", kind: "expense", group: "daily" },
   { id: "salary", name: "Salary", kind: "income" },
   { id: "bonus", name: "Bonus", kind: "income" },

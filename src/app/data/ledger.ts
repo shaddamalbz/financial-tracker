@@ -13,13 +13,16 @@ import { addDays, daysBetween, fromISO, toISO, today } from "../lib/dates";
    - income:   +amount
    - transfer: −(amount + fee) on the source, +amount on the destination.
                Moving money is not spending; only the fee is.
+   Admin fees are recorded two ways and always land in the "fees" category:
+   the `fee` on an expense or transfer, or an expense in "fees" itself.
    - adjust:   ±amount ("match bank balance"), neither income nor spending
    -------------------------------------------------------------------------- */
 
 export function effects(t: Txn): [accountId: string, delta: number][] {
   switch (t.type) {
     case "expense":
-      return [[t.accountId, -t.amount]];
+      // An admin fee (virtual account, payment gateway) leaves the same account
+      return [[t.accountId, -(t.amount + (t.fee ?? 0))]];
     case "income":
       return [[t.accountId, t.amount]];
     case "adjust":
@@ -166,7 +169,7 @@ export const currentCycle = (data: AppData, day: ISODate = today()) => cycles(da
 
 export interface CycleStats {
   income: number;
-  /** Expenses + transfer fees */
+  /** Expenses + every admin fee (on expenses and transfers) */
   spent: number;
   adjustments: number;
   /** Net worth change over the cycle: income − spent + adjustments */
@@ -181,13 +184,20 @@ export interface CycleStats {
   billsPaid: number;
   /** Money claimed back (already taken off `spent`) */
   reimbursed: number;
+  /** All admin & bank fees (part of spent): fee fields + "fees" expenses */
+  adminFees: number;
   byCategory: Map<string, number>;
 }
 
 export function cycleStats(data: AppData, from: ISODate, toExclusive: ISODate): CycleStats {
   const role = new Map(data.accounts.map((a) => [a.id, a.role]));
-  const s: CycleStats = { income: 0, spent: 0, adjustments: 0, kept: 0, paydayMoved: 0, swept: 0, fromSavings: 0, billsPaid: 0, reimbursed: 0, byCategory: new Map() };
+  const s: CycleStats = { income: 0, spent: 0, adjustments: 0, kept: 0, paydayMoved: 0, swept: 0, fromSavings: 0, billsPaid: 0, reimbursed: 0, adminFees: 0, byCategory: new Map() };
   const addCat = (id: string, v: number) => s.byCategory.set(id, (s.byCategory.get(id) ?? 0) + v);
+  const addFee = (fee: number) => {
+    s.spent += fee;
+    s.adminFees += fee;
+    addCat("fees", fee);
+  };
   const byId = new Map(data.txns.map((t) => [t.id, t]));
   for (const t of data.txns) {
     if (t.date < from || t.date >= toExclusive) continue;
@@ -204,13 +214,12 @@ export function cycleStats(data: AppData, from: ISODate, toExclusive: ISODate): 
     else if (t.type === "expense") {
       s.spent += t.amount;
       if (t.tag === "bill") s.billsPaid += t.amount;
+      if (t.categoryId === "fees") s.adminFees += t.amount;
       addCat(t.categoryId ?? "other", t.amount);
-      if (fromSavings) s.fromSavings += t.amount;
+      if (t.fee) addFee(t.fee);
+      if (fromSavings) s.fromSavings += t.amount + (t.fee ?? 0);
     } else if (t.type === "transfer") {
-      if (t.fee) {
-        s.spent += t.fee;
-        addCat("fees", t.fee);
-      }
+      if (t.fee) addFee(t.fee);
       if (t.tag === "payday-transfer") s.paydayMoved += t.amount;
       if (t.tag === "sweep") s.swept += t.amount;
       if (fromSavings && role.get(t.toAccountId!) !== "savings") s.fromSavings += t.amount;
@@ -272,26 +281,30 @@ export function paydayState(data: AppData, balances: Map<string, number>, day: I
 
   // An account set up mid-cycle already has this cycle's salary in its opening balance
   const openedOn = data.accounts.find((a) => a.id === settings.salaryAccountId)?.openedOn ?? day;
+  // Set up after this cycle's payday: the starting balances already reflect
+  // this cycle's salary, savings transfer, bills and card payment. Don't ask
+  // for them again; the routine starts at the next payday.
+  const setupCycle = openedOn > cycle.start;
   const salaryDue =
-    openedOn <= cycle.start &&
+    !setupCycle &&
     settings.salarySkippedFor !== cycle.start &&
     !cycle.salary &&
     !data.txns.some((t) => t.tag === "salary" && inCycle(t));
   const pt = settings.paydayTransfer;
   const transferDone = data.txns.some((t) => t.tag === "payday-transfer" && inCycle(t));
-  const transferDue = !!pt && pt.amount > 0 && !salaryDue && !transferDone;
+  const transferDue = !setupCycle && !!pt && pt.amount > 0 && !salaryDue && !transferDone;
 
   const spendingBalance = balances.get(settings.salaryAccountId) ?? 0;
   const pending = transferDue && pt?.fromId === settings.salaryAccountId ? pt.amount : 0;
 
-  const bills = settings.bills.map((bill) => ({ bill, paid: data.txns.find((t) => t.billId === bill.id && inCycle(t)) }));
+  const bills = setupCycle ? [] : settings.bills.map((bill) => ({ bill, paid: data.txns.find((t) => t.billId === bill.id && inCycle(t)) }));
   // Before salary there's nothing to pay them with yet, so they don't count against today's money
   const billsLeft = salaryDue
     ? 0
     : bills.filter((b) => !b.paid && b.bill.accountId === settings.salaryAccountId).reduce((sum, b) => sum + b.bill.amount, 0);
   // Credit cards: what you owe now gets paid from the salary account this cycle.
   // Once a payment is made this cycle, new charges wait for next payday.
-  const cards = salaryDue
+  const cards = salaryDue || setupCycle
     ? []
     : data.accounts
         .filter((a) => a.role === "credit" && !a.archived)

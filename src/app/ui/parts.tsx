@@ -1,7 +1,8 @@
 import * as React from "react";
 import { Input, cx, type IconComponent } from "../../ds";
 import { IconTile } from "./catIcons";
-import { digits, rp } from "../lib/format";
+import { rp } from "../lib/format";
+import { MAX_AMOUNT, applyKey, formatAmount, readTyped, useCaret } from "../lib/caret";
 import { BackspaceIcon } from "./icons";
 
 /* Small app-level building blocks on top of the ds. */
@@ -115,7 +116,8 @@ export function ChipGroup<V extends string>({
 
 /* --------------------------------------------------------------------------
    MoneyInput: a text field that shows 1.250.000 while you type.
-   inputMode="numeric" brings up the number pad on phones.
+   inputMode="numeric" brings up the number pad on phones. The caret stays
+   next to the digit you're editing while the dots reformat (lib/caret.ts).
    -------------------------------------------------------------------------- */
 
 export function MoneyInput({
@@ -128,73 +130,141 @@ export function MoneyInput({
   onValueChange: (v: number) => void;
   allowNegative?: boolean;
 }) {
-  const negative = allowNegative && value < 0;
+  const ref = React.useRef<HTMLInputElement>(null);
+  const formatted = formatAmount(allowNegative ? value : Math.abs(value));
+  const keepCaret = useCaret(ref, formatted);
   return (
     <Input
       {...props}
+      ref={ref}
       inputMode="numeric"
       autoComplete="off"
       start={<span className="input-prefix">Rp</span>}
-      value={value === 0 ? "" : (negative ? "-" : "") + digits(Math.abs(value))}
+      value={formatted}
       placeholder="0"
       onChange={(e) => {
-        const raw = e.currentTarget.value;
-        const n = Number(raw.replace(/\D/g, "").slice(0, 13)) || 0;
-        onValueChange(allowNegative && raw.trim().startsWith("-") ? -n : n);
+        const el = e.currentTarget;
+        const { value: n, k } = readTyped(el.value, el.selectionStart ?? el.value.length);
+        keepCaret(k);
+        onValueChange(allowNegative && el.value.trim().startsWith("-") ? -n : n);
       }}
     />
   );
 }
 
 /* --------------------------------------------------------------------------
-   Keypad: big keys for amounts, with 000 (Rupiah amounts are mostly
-   thousands). Also listens to a hardware keyboard while mounted.
+   AmountPad: the big amount + keypad of the transaction sheet.
+   The amount is a real input with inputMode="none": tap anywhere in the
+   number to put the caret there (the phone keyboard stays hidden) and the
+   keypad types or deletes AT the caret, so fixing a middle digit is easy.
+   000 because Rupiah amounts are mostly thousands. Long-press ⌫ clears.
+   Keys never take focus, so the caret stays visible while you type.
    -------------------------------------------------------------------------- */
 
-const MAX = 999_999_999_999;
+export function AmountPad({
+  value,
+  onChange,
+  flow,
+  before,
+  caption,
+}: {
+  value: number;
+  onChange: (v: number) => void;
+  flow?: "in";
+  /** Shown before "Rp" (the +/− toggle for adjustments) */
+  before?: React.ReactNode;
+  /** A line under the amount ("+ Rp 2.500 admin · total …") */
+  caption?: React.ReactNode;
+}) {
+  const ref = React.useRef<HTMLInputElement>(null);
+  const formatted = formatAmount(value);
+  const keepCaret = useCaret(ref, formatted);
 
-export function Keypad({ value, onChange }: { value: number; onChange: (v: number) => void }) {
-  const press = React.useCallback(
-    (key: string) => {
-      if (key === "back") return onChange(Math.floor(value / 10));
-      if (key === "clear") return onChange(0);
-      const next = Number(String(value === 0 ? "" : value) + key) || 0;
-      if (next <= MAX) onChange(next);
-    },
-    [value, onChange],
-  );
+  const press = (key: string) => {
+    const el = ref.current;
+    if (!el) return;
+    if (key === "clear") {
+      keepCaret(0);
+      onChange(0);
+      return;
+    }
+    // Not focused (you tapped a chip meanwhile): type at the end again
+    const focused = document.activeElement === el;
+    const start = focused ? (el.selectionStart ?? formatted.length) : formatted.length;
+    const end = focused ? (el.selectionEnd ?? formatted.length) : formatted.length;
+    const next = applyKey(formatted, start, end, key);
+    if (next.value > MAX_AMOUNT) return;
+    if (!focused) el.focus({ preventScroll: true });
+    keepCaret(next.k);
+    onChange(next.value);
+  };
 
+  // A hardware keyboard works anywhere in the sheet, not just in the field
+  const pressRef = React.useRef(press);
+  pressRef.current = press;
   React.useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
-      // Leave typing alone in text fields; radios/checkboxes don't take digits
       const typing = t.closest("textarea, select, input:not([type=radio]):not([type=checkbox]):not([type=button])");
       if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
-      if (/^\d$/.test(e.key)) press(e.key);
-      else if (e.key === "Backspace") press("back");
+      if (/^\d$/.test(e.key)) pressRef.current(e.key);
+      else if (e.key === "Backspace") pressRef.current("back");
       else return;
       e.preventDefault();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [press]);
+  }, []);
 
   const keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "000", "0", "back"];
   return (
-    <div className="keypad" role="group" aria-label="Amount keypad">
-      {keys.map((k) => (
-        <button
-          key={k}
-          type="button"
-          className="keypad-key"
-          onClick={() => press(k)}
-          onContextMenu={k === "back" ? (e) => (e.preventDefault(), press("clear")) : undefined}
-          aria-label={k === "back" ? "Delete digit" : k}
-          data-key={k}
-        >
-          {k === "back" ? <BackspaceIcon size={24} /> : k}
-        </button>
-      ))}
+    <div className="amount-pad">
+      <div className="amount-display" data-flow={flow}>
+        {before}
+        <span className="amount-rp" aria-hidden="true">
+          Rp
+        </span>
+        <input
+          ref={ref}
+          className="amount-input"
+          inputMode="none"
+          autoComplete="off"
+          aria-label="Amount in rupiah"
+          placeholder="0"
+          value={formatted}
+          size={Math.max(1, formatted.length)}
+          data-autofocus=""
+          onChange={(e) => {
+            // Hardware keyboard or paste straight into the field
+            const el = e.currentTarget;
+            const next = readTyped(el.value, el.selectionStart ?? el.value.length);
+            if (next.value > MAX_AMOUNT) return;
+            keepCaret(next.k);
+            onChange(next.value);
+          }}
+        />
+      </div>
+      {caption && (
+        <p className="amount-caption" aria-live="polite">
+          {caption}
+        </p>
+      )}
+      <div className="keypad" role="group" aria-label="Amount keypad">
+        {keys.map((k) => (
+          <button
+            key={k}
+            type="button"
+            className="keypad-key"
+            onPointerDown={(e) => e.preventDefault()}
+            onClick={() => press(k)}
+            onContextMenu={k === "back" ? (e) => (e.preventDefault(), press("clear")) : undefined}
+            aria-label={k === "back" ? "Delete digit (hold to clear)" : k}
+            data-key={k}
+          >
+            {k === "back" ? <BackspaceIcon size={22} /> : k}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }

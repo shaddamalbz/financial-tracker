@@ -41,7 +41,7 @@ export function exportCSV(data: AppData) {
       t.tag ?? "",
       t.note ?? "",
     ]);
-  const head = ["date", "type", "amount", "account", "to_account", "fee", "category", "tag", "note"];
+  const head = ["date", "type", "amount", "account", "to_account", "admin_fee", "category", "tag", "note"];
   // BOM so Excel opens it as UTF-8 (emoji, "Rp" notes)
   const text = "﻿" + [head, ...rows].map((r) => r.map(csvCell).join(",")).join("\n");
   download(`kas-transactions-${today()}.csv`, text, "text/csv");

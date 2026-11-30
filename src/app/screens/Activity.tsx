@@ -86,7 +86,7 @@ export function Activity({ onOpen }: { onOpen: (d: Draft) => void }) {
       ) : (
         <>
           {groups.map((g) => {
-            const net = g.items.reduce((sum, t) => sum + (t.type === "income" ? t.amount : t.type === "expense" ? -t.amount : t.type === "transfer" ? -(t.fee ?? 0) : 0), 0);
+            const net = g.items.reduce((sum, t) => sum + (t.type === "income" ? t.amount : t.type === "expense" ? -(t.amount + (t.fee ?? 0)) : t.type === "transfer" ? -(t.fee ?? 0) : 0), 0);
             return (
               <section key={g.date} className="day-group card">
                 <h2 className="day-heading">
@@ -154,6 +154,7 @@ export function TxnRow({ txn: t, data, onOpen, showDate }: { txn: Txn; data: App
   } else if (t.tag && TAG_LABEL[t.tag]) {
     sub = `${TAG_LABEL[t.tag]} · ${sub}`;
   }
+  if (t.type === "expense" && t.fee) sub = `incl. admin ${rp(t.fee)} · ${sub}`;
   if (t.type === "expense" && t.reimbursable) {
     const back = data.txns.filter((x) => x.reimbursesId === t.id).reduce((s, x) => s + x.amount, 0);
     sub = `${back ? `Reimbursed ${rp(back)}` : "Waiting for reimbursement"} · ${sub}`;
@@ -162,7 +163,7 @@ export function TxnRow({ txn: t, data, onOpen, showDate }: { txn: Txn; data: App
   if (showDate) sub = `${fmtDay(t.date)} · ${sub}`;
 
   const flow = t.type === "income" ? "in" : undefined;
-  const value = t.type === "expense" ? -t.amount : t.amount;
+  const value = t.type === "expense" ? -(t.amount + (t.fee ?? 0)) : t.amount;
   return (
     <li>
       <button type="button" className="txn-row" onClick={onOpen}>

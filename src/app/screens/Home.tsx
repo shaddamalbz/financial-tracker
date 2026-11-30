@@ -396,6 +396,12 @@ function KeptCard({ data }: { data: AppData }) {
           <dt>Moved to savings on payday</dt>
           <dd>{rp(cur.paydayMoved)}</dd>
         </div>
+        {cur.adminFees > 0 && (
+          <div>
+            <dt>Admin & bank fees</dt>
+            <dd>{rp(cur.adminFees)}</dd>
+          </div>
+        )}
         <div>
           <dt>Payday bills paid</dt>
           <dd>{rp(cur.billsPaid)}</dd>

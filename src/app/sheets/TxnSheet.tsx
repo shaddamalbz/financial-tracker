@@ -1,12 +1,12 @@
 import * as React from "react";
-import { Button, Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle, Field, Input, Switch, TrashIcon } from "../../ds";
+import { Button, Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle, Field, IconButton, Input, Switch, TrashIcon } from "../../ds";
 import { activeAccounts } from "../data/ledger";
 import { deleteTxn, restoreTxn, saveBill, saveTxn, updateSettings, useData } from "../data/store";
 import type { Txn, TxnType } from "../data/types";
 import { today } from "../lib/dates";
-import { digits, rp } from "../lib/format";
+import { rp } from "../lib/format";
 import { fmtDay } from "../lib/dates";
-import { ChipGroup, Keypad, MoneyInput, Segmented } from "../ui/parts";
+import { AmountPad, ChipGroup, MoneyInput, Segmented } from "../ui/parts";
 import { toast } from "../ui/toast";
 import { CategoryGlyph } from "../ui/catIcons";
 import { burst, type BurstKind } from "../../theme/mangaFx";
@@ -62,6 +62,7 @@ function TxnForm({ draft, onDone }: { draft: Draft; onDone: () => void }) {
   }, [type, categories, categoryId]);
 
   const sameAccount = type === "transfer" && accountId === toAccountId;
+  const hasFee = (type === "transfer" || type === "expense") && fee > 0;
   const canSave = amount > 0 && !!accountId && !sameAccount && (type !== "transfer" || !!toAccountId);
 
   function tagFor(): Txn["tag"] {
@@ -84,7 +85,7 @@ function TxnForm({ draft, onDone }: { draft: Draft; onDone: () => void }) {
       amount: type === "adjust" ? amount * sign : amount,
       accountId: accountId!,
       toAccountId: type === "transfer" ? toAccountId : undefined,
-      fee: type === "transfer" && fee > 0 ? fee : undefined,
+      fee: (type === "transfer" || type === "expense") && fee > 0 ? fee : undefined,
       categoryId: type === "expense" || type === "income" ? categoryId : undefined,
       note: note.trim() || undefined,
       date,
@@ -133,18 +134,6 @@ function TxnForm({ draft, onDone }: { draft: Draft; onDone: () => void }) {
           />
         )}
 
-        <output className="amount-display" data-flow={type === "income" ? "in" : undefined} aria-live="polite" aria-label="Amount">
-          {type === "adjust" && (
-            <button type="button" className="sign-toggle" onClick={() => setSign(-sign)} aria-label={sign > 0 ? "Adding money, switch to removing" : "Removing money, switch to adding"}>
-              {sign > 0 ? "+" : "−"}
-            </button>
-          )}
-          <span className="amount-rp">Rp</span>
-          <span className="amount-num" data-empty={amount === 0 ? "" : undefined}>
-            {amount === 0 ? "0" : digits(amount)}
-          </span>
-        </output>
-
         {source && type === "income" && (
           <p className="hint reimburse-for">
             Paying back <strong>{source.note || data.categories.find((c) => c.id === source.categoryId)?.name}</strong> on {fmtDay(source.date)} ({rp(source.amount)}). Change
@@ -183,14 +172,12 @@ function TxnForm({ draft, onDone }: { draft: Draft; onDone: () => void }) {
           <ChipGroup label={type === "income" ? "Into" : "Account"} value={accountId} onChange={setAccountId} options={accountOptions} wrap />
         )}
 
-        <Keypad value={amount} onChange={setAmount} />
-
         <div className="form-row">
           <Field label="Date">
             <Input type="date" value={date} max="2999-12-31" required onChange={(e) => setDate(e.currentTarget.value || today())} />
           </Field>
-          {type === "transfer" && (
-            <Field label="Fee" optional>
+          {(type === "transfer" || type === "expense") && (
+            <Field label="Admin fee" optional>
               <MoneyInput value={fee} onValueChange={setFee} />
             </Field>
           )}
@@ -210,14 +197,33 @@ function TxnForm({ draft, onDone }: { draft: Draft; onDone: () => void }) {
 
       </DialogBody>
       <DialogFooter className="txn-footer">
+        <AmountPad
+          value={amount}
+          onChange={setAmount}
+          flow={type === "income" ? "in" : undefined}
+          caption={
+            hasFee && (
+              <>
+                + {rp(fee)} admin · total <strong>{rp(amount + fee)}</strong>
+              </>
+            )
+          }
+          before={
+            type === "adjust" && (
+              <button type="button" className="sign-toggle" onClick={() => setSign(-sign)} aria-label={sign > 0 ? "Adding money, switch to removing" : "Removing money, switch to adding"}>
+                {sign > 0 ? "+" : "−"}
+              </button>
+            )
+          }
+        />
+        <div className="txn-actions">
         {editing && (
-          <Button variant="ghost" size="lg" startIcon={<TrashIcon />} onClick={remove} className="danger-text">
-            Delete
-          </Button>
+          <IconButton variant="outline" size="lg" icon={<TrashIcon />} onClick={remove} className="danger-text" aria-label="Delete transaction" />
         )}
         <Button type="submit" variant="solid" size="lg" disabled={!canSave} className="save-btn">
           {sameAccount ? "Pick two different accounts" : editing ? "Save changes" : `Save ${TITLES[type].toLowerCase()}`}
         </Button>
+        </div>
       </DialogFooter>
     </form>
   );
