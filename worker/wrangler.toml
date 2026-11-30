@@ -1,0 +1,9 @@
+# Kas stock-price proxy: a tiny Cloudflare Worker (free plan).
+# Deploy from this folder:  npx wrangler@4 login   then   npx wrangler@4 deploy
+name = "kas-prices"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+
+[vars]
+# Only these sites may call the proxy from a browser (comma-separated).
+ALLOWED_ORIGINS = "https://shaddamalbz.github.io,http://localhost:5288,http://localhost:5289"

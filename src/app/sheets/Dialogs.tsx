@@ -131,7 +131,14 @@ function AccountForm({ account, onDone }: { account: Account | "new"; onDone: ()
             </option>
           ))}
         </Select>
-        <Field label="Starting balance" description="What the account held on the start date, before anything logged here.">
+        <Field
+          label={role === "investment" ? "Money put in so far" : "Starting balance"}
+          description={
+            role === "investment"
+              ? "Everything you've deposited minus withdrawals, up to the start date. Kas compares it with what your holdings are worth."
+              : "What the account held on the start date, before anything logged here."
+          }
+        >
           <MoneyInput value={opening} onValueChange={setOpening} allowNegative />
         </Field>
         <Field label="Start date">

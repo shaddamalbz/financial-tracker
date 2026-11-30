@@ -1,0 +1,6 @@
+{
+  "name": "kas-prices",
+  "private": true,
+  "type": "module",
+  "description": "Stock-price proxy for Kas. Deploy with: npx wrangler@4 deploy"
+}

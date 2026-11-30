@@ -2,6 +2,8 @@ import * as React from "react";
 import { BarChart, Button, ChevronRightIcon, DonutChart, LineChart, chartColor } from "../../ds";
 import { activeAccounts, balancesAt, cycleStats, cycles, dailyBalances, netWorth, paydayState, pendingReimbursements } from "../data/ledger";
 import { saveTxn, updateSettings, useData } from "../data/store";
+import { liveBalances, valueRows, valuedBalancesAt } from "../data/invest";
+import { InvestCard } from "./Invest";
 import type { AppData } from "../data/types";
 import { addDays, daysBetween, fmtDay, fmtMonth, today } from "../lib/dates";
 import { axisRp, percent, rp, rpShort } from "../lib/format";
@@ -18,17 +20,29 @@ import { burst } from "../../theme/mangaFx";
    Dashboard: growth first, spending second.
    ========================================================================== */
 
-export function Home({ onAdd, onSeeAll, onBackup }: { onAdd: (d: Draft) => void; onSeeAll: () => void; onBackup: () => void }) {
+export function Home({
+  onAdd,
+  onSeeAll,
+  onBackup,
+  onAccounts,
+}: {
+  onAdd: (d: Draft) => void;
+  onSeeAll: () => void;
+  onBackup: () => void;
+  onAccounts: () => void;
+}) {
   const data = useData();
   const t = today();
   const accounts = activeAccounts(data);
   const balances = React.useMemo(() => balancesAt(data), [data]);
-  const total = netWorth(balances, accounts);
+  // Net worth counts investments at market value
+  const valued = React.useMemo(() => liveBalances(data, balances), [data, balances]);
+  const total = netWorth(valued, accounts);
   const pay = React.useMemo(() => paydayState(data, balances, t), [data, balances, t]);
   const { cycle } = pay;
 
   // Net worth at the end of the day before this cycle began
-  const before = React.useMemo(() => netWorth(balancesAt(data, addDays(cycle.start, -1)), accounts), [data, cycle.start, accounts]);
+  const before = React.useMemo(() => netWorth(valuedBalancesAt(data, addDays(cycle.start, -1)), accounts), [data, cycle.start, accounts]);
   const sinceStart = total - before;
   const dayOf = daysBetween(cycle.start, t) + 1;
   const cycleLen = daysBetween(cycle.start, cycle.end);
@@ -39,6 +53,7 @@ export function Home({ onAdd, onSeeAll, onBackup }: { onAdd: (d: Draft) => void;
   const ptTo = data.accounts.find((a) => a.id === pt?.toId);
   const savings = accounts.find((a) => a.role === "savings");
   const cash = accounts.find((a) => a.role === "cash");
+  const investments = accounts.filter((a) => a.role === "investment");
 
   const backupDue =
     data.txns.length > 0 && (data.settings.lastExportAt === null || Date.now() - data.settings.lastExportAt > 14 * 86_400_000);
@@ -77,7 +92,7 @@ export function Home({ onAdd, onSeeAll, onBackup }: { onAdd: (d: Draft) => void;
             <li key={a.id}>
               <span className="dot" style={{ background: chartColor(a.color) }} aria-hidden="true" />
               <span className="hero-acc-name">{a.name}</span>
-              <span className="hero-acc-bal">{rpShort(balances.get(a.id) ?? 0)}</span>
+              <span className="hero-acc-bal">{rpShort(valued.get(a.id) ?? 0)}</span>
             </li>
           ))}
         </ul>
@@ -193,13 +208,25 @@ export function Home({ onAdd, onSeeAll, onBackup }: { onAdd: (d: Draft) => void;
               <strong>{rp(pay.spendingBalance)}</strong>.
             </p>
           </div>
-          <Button
-            variant="solid"
-            size="lg"
-            onClick={() => onAdd({ type: "transfer", amount: pay.spendingBalance, accountId: salaryAcc.id, toAccountId: savings.id, tag: "sweep", date: t })}
-          >
-            Sweep
-          </Button>
+          <div className="prompt-actions sweep-actions">
+            {investments.map((inv) => (
+              <Button
+                key={inv.id}
+                variant="ghost"
+                size="lg"
+                onClick={() => onAdd({ type: "transfer", amount: pay.spendingBalance, accountId: salaryAcc.id, toAccountId: inv.id, tag: "sweep", date: t })}
+              >
+                To {inv.name}
+              </Button>
+            ))}
+            <Button
+              variant="solid"
+              size="lg"
+              onClick={() => onAdd({ type: "transfer", amount: pay.spendingBalance, accountId: salaryAcc.id, toAccountId: savings.id, tag: "sweep", date: t })}
+            >
+              To {savings.name}
+            </Button>
+          </div>
         </Card>
       )}
 
@@ -254,6 +281,7 @@ export function Home({ onAdd, onSeeAll, onBackup }: { onAdd: (d: Draft) => void;
       )}
 
       <GrowthCard data={data} />
+      <InvestCard data={data} onSetUp={onAccounts} />
       <KeptCard data={data} />
       <CategoryCard data={data} start={cycle.start} end={cycle.end} />
 
@@ -294,7 +322,7 @@ function GrowthCard({ data }: { data: AppData }) {
   const rows = React.useMemo(() => {
     if (range === "days") {
       const from = addDays(t, -89);
-      return dailyBalances(data, from, t).map((r) => ({ ...r, label: r.date }));
+      return valueRows(data, dailyBalances(data, from, t)).map((r) => ({ ...r, label: r.date }));
     }
     // One point per cycle: the balance just before each payday (the low point,
     // so it shows what you really kept), plus today.
@@ -303,7 +331,7 @@ function GrowthCard({ data }: { data: AppData }) {
     const points = cs.map((c) => addDays(c.start, -1)).filter((d) => d >= addDays(earliest, -1));
     points.push(t);
     return points.map((d) => {
-      const b = balancesAt(data, d);
+      const b = valuedBalancesAt(data, d);
       const row: Record<string, number | string> = { label: d, total: netWorth(b, accounts) };
       for (const a of accounts) row[a.id] = b.get(a.id) ?? 0;
       return row;

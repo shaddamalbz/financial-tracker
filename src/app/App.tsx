@@ -1,6 +1,7 @@
 import * as React from "react";
 import { PlusIcon } from "../ds";
-import { useData, useReady } from "./data/store";
+import { getData, refreshPrices, useData, useReady } from "./data/store";
+import { quoteKey } from "./data/invest";
 import { Accounts } from "./screens/Accounts";
 import { Activity } from "./screens/Activity";
 import { Home } from "./screens/Home";
@@ -69,6 +70,28 @@ export function App() {
     setBurstsEnabled(sfx);
   }, [sfx]);
 
+  // Prices: refresh on open, on coming back to the app, on reconnect, and
+  // every few minutes while open, whenever the last ones are 10+ min old.
+  React.useEffect(() => {
+    if (!ready || !onboarded) return;
+    const maybe = () => {
+      const { holdings, quotes } = getData().settings;
+      const keys = holdings.filter((h) => h.kind !== "other").map(quoteKey);
+      if (!keys.length || !navigator.onLine || document.visibilityState !== "visible") return;
+      const oldest = Math.min(...keys.map((k) => quotes[k]?.at ?? 0));
+      if (Date.now() - oldest > 10 * 60_000) void refreshPrices();
+    };
+    maybe();
+    const timer = setInterval(maybe, 5 * 60_000);
+    document.addEventListener("visibilitychange", maybe);
+    window.addEventListener("online", maybe);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", maybe);
+      window.removeEventListener("online", maybe);
+    };
+  }, [ready, onboarded]);
+
   // Onboarding → dashboard (or erase → onboarding): start at the top
   React.useEffect(() => {
     window.scrollTo(0, 0);
@@ -90,6 +113,7 @@ export function App() {
           <Home
             onAdd={setDraft}
             onSeeAll={() => setTab("activity")}
+            onAccounts={() => setTab("accounts")}
             onBackup={() => {
               setTab("settings");
               requestAnimationFrame(() => document.getElementById("backup")?.scrollIntoView({ behavior: "smooth" }));

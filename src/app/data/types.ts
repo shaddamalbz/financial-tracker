@@ -70,6 +70,49 @@ export interface Bill {
   accountId: string;
 }
 
+/* --------------------------------------------------------------------------
+   Investments (Ajaib, Binance). You type what you hold; Kas only fetches
+   prices. An investment account's ledger balance is the money you put in
+   (transfers in − out); its holdings say what that money is worth now.
+   -------------------------------------------------------------------------- */
+
+/** "idx": Indonesian stock, priced via the proxy. "crypto": priced via Binance.
+ *  "other": anything without a price feed (mutual fund, cash waiting in the
+ *  account, gold): you type its current value. */
+export type HoldingKind = "idx" | "crypto" | "other";
+
+export interface Holding {
+  id: string;
+  accountId: string;
+  kind: HoldingKind;
+  /** "BBCA", "BTC", or a free name for "other" */
+  symbol: string;
+  /** idx: lots (1 lot = 100 shares) · crypto: coins (0.00001) · other: 1 */
+  quantity: number;
+  /** Average buy price per share / coin, in Rupiah (other: total put in). 0 = unknown. */
+  avgPrice: number;
+  /** "other" only: what it's worth now, typed by you */
+  manualValue?: number;
+  updatedAt: number;
+}
+
+/** Last fetched price per share / coin in Rupiah. Key: "idx:BBCA", "crypto:BTC". */
+export interface Quote {
+  price: number;
+  /** Previous close, for the day's change (stocks only) */
+  prevClose?: number;
+  /** When Kas fetched it (ms) */
+  at: number;
+}
+
+/** One snapshot per day prices were refreshed, so the growth chart can show
+ *  market value in the past instead of only the money put in. */
+export interface Valuation {
+  date: ISODate;
+  /** accountId → market value and money put in at that moment */
+  accounts: Record<string, { value: number; invested: number }>;
+}
+
 export interface Settings {
   /** Day of month the salary is due. Weekend → the Friday before. */
   paydayDay: number;
@@ -88,6 +131,11 @@ export interface Settings {
   /** Cycle start whose salary prompt was dismissed ("already in my balance"). */
   salarySkippedFor?: ISODate;
   onboarded: boolean;
+  holdings: Holding[];
+  quotes: Record<string, Quote>;
+  valuations: Valuation[];
+  /** Stock-price proxy URL; empty = the built-in one */
+  priceServer?: string;
   /** Data shape version, for one-time migrations. */
   dataVersion?: number;
 }

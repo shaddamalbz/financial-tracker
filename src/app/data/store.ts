@@ -1,7 +1,10 @@
 import { useSyncExternalStore } from "react";
 import * as db from "./db";
-import { CATEGORY_MIGRATION, DATA_VERSION, DEFAULT_CATEGORIES, defaultAccounts, emptyData } from "./defaults";
-import type { Account, AppData, Bill, Settings, Txn } from "./types";
+import { CATEGORY_MIGRATION, DATA_VERSION, DEFAULT_CATEGORIES, defaultAccounts, defaultInvestmentAccounts, emptyData } from "./defaults";
+import type { Account, AppData, Bill, Holding, Settings, Txn } from "./types";
+import { snapshot } from "./invest";
+import { fetchQuotes, type FetchResult } from "./prices";
+import { today } from "../lib/dates";
 
 /* The app's single source of truth: AppData in memory, mirrored to
    IndexedDB. Components read it with useData(); every change goes through
@@ -53,7 +56,8 @@ function normalize(data: AppData): { data: AppData; changed: boolean } {
   }
   let accounts = data.accounts;
   // Read the STORED version: the merged settings already carry the default (current) one
-  if ((data.settings.dataVersion ?? 1) < DATA_VERSION) {
+  const stored = data.settings.dataVersion ?? 1;
+  if (stored < 2) {
     // v2: credit card. Add the account and move the subscriptions onto it.
     if (!accounts.some((a) => a.role === "credit")) {
       const cc = defaultAccounts().find((a) => a.role === "credit")!;
@@ -61,6 +65,13 @@ function normalize(data: AppData): { data: AppData; changed: boolean } {
     }
     const ccId = accounts.find((a) => a.role === "credit")!.id;
     settings.bills = settings.bills.map((b) => (["netflix", "claude", "chatgpt"].includes(b.id) ? { ...b, accountId: ccId } : b));
+  }
+  if (stored < 3 && !accounts.some((a) => a.role === "investment")) {
+    // v3: investments. Ajaib and Binance, starting empty.
+    const order = accounts.reduce((m, a) => Math.max(m, a.order + 1), 0);
+    accounts = [...accounts, ...defaultInvestmentAccounts(today(), order)];
+  }
+  if (stored < DATA_VERSION) {
     settings.dataVersion = DATA_VERSION;
     changed = true;
   }
@@ -161,6 +172,46 @@ export function payBill(bill: Bill, amount = bill.amount, date: string) {
   const txn = saveTxn({ type: "expense", amount, accountId: bill.accountId, categoryId: bill.categoryId, note: bill.name, date, tag: "bill", billId: bill.id });
   if (bill.amount === 0 && amount > 0) saveBill({ ...bill, amount });
   return txn;
+}
+
+/* ---- Investments ---- */
+
+/** Record today's market value of every investment account (one per day). */
+function withSnapshot(patch: Partial<Settings>): Partial<Settings> {
+  const next = { ...state, settings: { ...state.settings, ...patch } };
+  const snap = snapshot(next, today());
+  const valuations = next.settings.valuations.filter((v) => v.date !== snap.date);
+  if (Object.keys(snap.accounts).length) valuations.push(snap);
+  return { ...patch, valuations };
+}
+
+export function saveHolding(input: Omit<Holding, "updatedAt">) {
+  const h: Holding = { ...input, symbol: input.symbol.trim(), updatedAt: Date.now() };
+  const list = state.settings.holdings;
+  const holdings = list.some((x) => x.id === h.id) ? list.map((x) => (x.id === h.id ? h : x)) : [...list, h];
+  updateSettings(withSnapshot({ holdings }));
+  return h;
+}
+
+export function removeHolding(id: string) {
+  const h = state.settings.holdings.find((x) => x.id === id);
+  updateSettings(withSnapshot({ holdings: state.settings.holdings.filter((x) => x.id !== id) }));
+  return h;
+}
+
+let inflight: Promise<FetchResult> | null = null;
+
+/** Fetch current prices for every holding. Safe to call often: concurrent calls share one fetch. */
+export function refreshPrices(): Promise<FetchResult> {
+  inflight ??= fetchQuotes(state.settings.holdings, state.settings.priceServer)
+    .then((res) => {
+      if (Object.keys(res.quotes).length) updateSettings(withSnapshot({ quotes: { ...state.settings.quotes, ...res.quotes } }));
+      return res;
+    })
+    .finally(() => {
+      inflight = null;
+    });
+  return inflight;
 }
 
 /* ---- Whole dataset ---- */

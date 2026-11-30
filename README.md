@@ -43,6 +43,36 @@ it shows an **Update** button instead of reloading by itself.
 
 All derived numbers are computed in `src/app/data/ledger.ts`; nothing derived is stored.
 
+## Investments (Ajaib, Binance)
+
+Kas never logs in to Ajaib or Binance. You type what you hold (stock: lots
+and average price; crypto: amount and optional average price; anything else:
+its current value) and Kas fetches **prices only**, sending nothing but ticker
+symbols.
+
+| Thing | Rule |
+|---|---|
+| Money put in | The investment account's ledger balance: starting balance + transfers in − transfers out. |
+| Market value | Holdings × last fetched price (IDX: 1 lot = 100 shares). Counted in net worth. |
+| Profit | Market value − money put in (or, if none is recorded, − cost from average prices). |
+| History | One snapshot per day prices refresh; the growth chart uses them for past days. |
+| Offline | The last prices are kept and shown with their time. |
+
+Price sources: crypto from Binance's public market data, converted to Rupiah
+with CoinGecko's USDT rate (both callable straight from the phone). IDX stocks
+from Yahoo Finance, which blocks web pages, so they go through a tiny
+Cloudflare Worker in [`worker/`](worker/src/index.js) (free plan):
+
+```
+cd worker
+npx wrangler@4 login     # opens Cloudflare in the browser, once
+npx wrangler@4 deploy    # prints https://kas-prices.<you>.workers.dev
+```
+
+Put that address in Settings → Investments (or in `DEFAULT_PRICE_SERVER` in
+`src/app/data/prices.ts`). The worker answers only the origins in
+`worker/wrangler.toml`, caches each price for a minute and stores nothing.
+
 ## Layout
 
 ```
@@ -50,12 +80,13 @@ src/
   ds/              design system copy (+ comfort density, bottom sheet, chart formatAxis)
   theme/           Manga theme (tokens + skins) and the ドン! burst effects
   app/
-    data/          types, IndexedDB, store, ledger math, backup import/export
+    data/          types, IndexedDB, store, ledger math, investments + prices, backup
     screens/       Home (dashboard), Activity, Accounts, Settings, Onboarding
     sheets/        transaction sheet, dialogs
     ui/            small app parts (keypad, chips, segmented, toast, icons)
   sw/              service worker template (filled in at build time)
 scripts/make-icons.mjs   renders the PNG icons with local headless Chrome
+worker/                  stock-price proxy (Cloudflare Worker)
 ```
 
 ## Backups

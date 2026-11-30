@@ -9,6 +9,7 @@ import { applyUpdate, checkForUpdate, isIOS, isStandalone, promptInstall, useCan
 import { BillDialog, ConfirmDialog, ImportConfirmDialog } from "../sheets/Dialogs";
 import { CategoryTile } from "../ui/catIcons";
 import { rp } from "../lib/format";
+import { DEFAULT_PRICE_SERVER } from "../data/prices";
 import { Card, CardHeader, MoneyInput, Segmented, Select } from "../ui/parts";
 import { RefreshIcon, UploadIcon } from "../ui/icons";
 import { toast } from "../ui/toast";
@@ -139,6 +140,8 @@ export function Settings() {
           </ul>
         )}
       </Card>
+
+      <PriceServerCard />
 
       <Card>
         <CardHeader title="Look & feel" />
@@ -281,5 +284,68 @@ export function Settings() {
         Every account, transaction and setting on this phone will be deleted. This can't be undone unless you have a backup file.
       </ConfirmDialog>
     </div>
+  );
+}
+
+/* --------------------------------------------------------------------------
+   Investments: where stock prices come from
+   -------------------------------------------------------------------------- */
+
+function PriceServerCard() {
+  const data = useData();
+  const saved = data.settings.priceServer ?? "";
+  const [url, setUrl] = React.useState(saved);
+  const [testing, setTesting] = React.useState(false);
+  const effective = url.trim() || DEFAULT_PRICE_SERVER;
+
+  const save = () => {
+    const v = url.trim().replace(/\/+$/, "");
+    if (v !== saved) updateSettings({ priceServer: v || undefined });
+  };
+
+  return (
+    <Card>
+      <CardHeader title="Investments" sub="Crypto prices come straight from Binance. IDX stock prices go through your own small price server." />
+      <div className="stack">
+        <Field
+          label="Stock price server"
+          description={DEFAULT_PRICE_SERVER ? "Leave empty to use the built-in one." : "The address of your Cloudflare Worker (the worker folder in the Kas repo)."}
+        >
+          <Input
+            type="url"
+            inputMode="url"
+            value={url}
+            onChange={(e) => setUrl(e.currentTarget.value)}
+            onBlur={save}
+            placeholder={DEFAULT_PRICE_SERVER || "https://kas-prices.yourname.workers.dev"}
+            autoComplete="off"
+            spellCheck={false}
+          />
+        </Field>
+        <div className="button-stack">
+          <Button
+            size="lg"
+            disabled={!effective || testing}
+            onClick={async () => {
+              save();
+              setTesting(true);
+              try {
+                const res = await fetch(`${effective.replace(/\/+$/, "")}/quotes?s=BBCA.JK`, { signal: AbortSignal.timeout(12_000), cache: "no-store" });
+                const j = (await res.json()) as { quotes?: Record<string, { price: number }> };
+                const p = j.quotes?.["BBCA.JK"]?.price;
+                toast(p ? `Working: BBCA is ${rp(p)}` : "The server answered, but without a price.");
+              } catch {
+                toast(navigator.onLine ? "Couldn't reach that server. Check the address." : "You're offline.");
+              } finally {
+                setTesting(false);
+              }
+            }}
+          >
+            {testing ? "Testing…" : "Test"}
+          </Button>
+        </div>
+        <p className="hint">Only ticker symbols are sent, never how much you hold.</p>
+      </div>
+    </Card>
   );
 }

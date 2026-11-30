@@ -26,7 +26,7 @@ export const DEFAULT_CATEGORIES: Category[] = [
   { id: "income-other", name: "Other income", kind: "income" },
 ];
 
-export const DATA_VERSION = 2;
+export const DATA_VERSION = 3;
 
 /** Old category ids (v0.1) → current ones, applied on load and on import. */
 export const CATEGORY_MIGRATION: Record<string, string> = {
@@ -59,6 +59,15 @@ export function defaultAccounts(): Account[] {
     { id: "mandiri", name: "Mandiri", role: "savings", openingBalance: 0, openedOn: on, color: 1, order: 1 },
     { id: "cash", name: "Cash", role: "cash", openingBalance: 0, openedOn: on, color: 2, order: 2 },
     { id: "cc", name: "Credit card", role: "credit", openingBalance: 0, openedOn: on, color: 4, order: 3 },
+    ...defaultInvestmentAccounts(on, 4),
+  ];
+}
+
+/** Ajaib (stocks) and Binance (crypto). Starting balance = money put in so far. */
+export function defaultInvestmentAccounts(on: string, order: number): Account[] {
+  return [
+    { id: "ajaib", name: "Ajaib", role: "investment", openingBalance: 0, openedOn: on, color: 5, order },
+    { id: "binance", name: "Binance", role: "investment", openingBalance: 0, openedOn: on, color: 6, order: order + 1 },
   ];
 }
 
@@ -73,6 +82,9 @@ export function defaultSettings(): Settings {
     sfx: true,
     lastExportAt: null,
     onboarded: false,
+    holdings: [],
+    quotes: {},
+    valuations: [],
     dataVersion: DATA_VERSION,
   };
 }

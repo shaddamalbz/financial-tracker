@@ -124,11 +124,14 @@ export function MoneyInput({
   value,
   onValueChange,
   allowNegative,
+  unit = "Rp",
   ...props
 }: Omit<React.ComponentProps<typeof Input>, "value" | "onChange" | "type"> & {
   value: number;
   onValueChange: (v: number) => void;
   allowNegative?: boolean;
+  /** Prefix shown in the field; null for a plain count (lots) */
+  unit?: string | null;
 }) {
   const ref = React.useRef<HTMLInputElement>(null);
   const formatted = formatAmount(allowNegative ? value : Math.abs(value));
@@ -139,7 +142,7 @@ export function MoneyInput({
       ref={ref}
       inputMode="numeric"
       autoComplete="off"
-      start={<span className="input-prefix">Rp</span>}
+      start={unit ? <span className="input-prefix">{unit}</span> : undefined}
       value={formatted}
       placeholder="0"
       onChange={(e) => {

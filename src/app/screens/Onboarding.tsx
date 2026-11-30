@@ -55,7 +55,7 @@ export function Onboarding() {
         <Field label="Credit card: what you owe now" optional description="Netflix, Claude and ChatGPT go on the card. Kas reminds you to pay it on payday.">
           <MoneyInput value={card} onValueChange={setCard} size="lg" />
         </Field>
-        <p className="hint">Net worth: {rp(bca + mandiri + cash - card)}. You can add more accounts (e-wallets, Ajaib) later.</p>
+        <p className="hint">Net worth: {rp(bca + mandiri + cash - card)}. Ajaib and Binance are set up in Accounts afterwards.</p>
 
         <h2 className="title">Your payday routine</h2>
         <Field label="Payday (day of the month)" description="On a weekend, Kas expects it the Friday before.">
