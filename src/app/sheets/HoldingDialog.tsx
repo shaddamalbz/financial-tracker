@@ -75,7 +75,8 @@ function HoldingForm({ target, onDone }: { target: HoldingTarget; onDone: () => 
     onDone();
     if (h.kind !== "other") {
       void refreshPrices().then((r) => {
-        if (r.errors.length) toast(r.errors[0], { duration: 5000 });
+        if (r.offline) toast(`${h.symbol} saved. Its price loads when you're back online.`, { duration: 5000 });
+        else if (r.errors.length) toast(r.errors[0], { duration: 5000 });
       });
     }
   };

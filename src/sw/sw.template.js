@@ -18,7 +18,25 @@ const APP_CACHE = `kas-app-${VERSION}`;
 const FONT_CACHE = "kas-fonts-v1";
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(APP_CACHE).then((cache) => cache.addAll(PRECACHE)));
+  // cache: "reload" skips the browser's HTTP cache. GitHub Pages lets browsers
+  // reuse files for 10 minutes, so without it an update could store the OLD
+  // index.html next to the NEW scripts: fine online, blank page offline.
+  event.waitUntil(
+    (async () => {
+      const cache = await caches.open(APP_CACHE);
+      await cache.addAll(PRECACHE.map((url) => new Request(url, { cache: "reload" })));
+      // The CDN can still hand out the previous index.html for a moment after a
+      // deploy. Only accept this version if its page points at files we just
+      // stored; otherwise give up now and try again on the next update check.
+      const shell = await cache.match("./");
+      const html = shell ? await shell.text() : "";
+      const refs = [...html.matchAll(/(?:src|href)="\.?\/?(assets\/[^"]+)"/g)].map((m) => `./${m[1]}`);
+      if (!shell || refs.some((r) => !PRECACHE.includes(r))) {
+        await caches.delete(APP_CACHE);
+        throw new Error("Precached page doesn't match this version");
+      }
+    })(),
+  );
 });
 
 self.addEventListener("activate", (event) => {
@@ -64,7 +82,10 @@ async function cacheFirst(req) {
 async function networkFirstShell(req) {
   const shell = () => caches.match("./", { cacheName: APP_CACHE }).then((r) => r || caches.match("./"));
   try {
-    const res = await Promise.race([fetch(req), new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 3000))]);
+    // Always ask the server whether the page changed (cheap 304), so a stale
+    // HTTP-cached index.html can't point at scripts an update removed.
+    const fresh = fetch(req.url, { cache: "no-cache", credentials: "same-origin" });
+    const res = await Promise.race([fresh, new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), 3000))]);
     return res.ok ? res : (await shell()) || res;
   } catch {
     return (await shell()) || Response.error();

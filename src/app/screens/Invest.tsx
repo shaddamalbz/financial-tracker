@@ -162,7 +162,7 @@ export function InvestCard({ data, onSetUp }: { data: AppData; onSetUp: () => vo
       <CardHeader title="Investments" sub={tot.pricedAt ? `Prices from ${fmtUpdated(tot.pricedAt)}` : "Prices not fetched yet"} aside={<RefreshButton />} />
       <p className="kept-value">{rp(tot.value)}</p>
       <dl className="facts">
-        {tot.basis && (
+        {tot.basis && (tot.pricedAt !== null || rows.every((r) => r.holding.kind === "other")) && (
           <>
             <div>
               <dt>{tot.basis.label}</dt>

@@ -240,8 +240,10 @@ export function Settings() {
               size="lg"
               startIcon={<RefreshIcon />}
               onClick={async () => {
-                const found = await checkForUpdate().catch(() => false);
-                if (!found) toast(navigator.onLine ? "You're on the latest version" : "You're offline, try again later");
+                // A failed check means no connection, not "up to date"
+                const found = navigator.onLine ? await checkForUpdate().catch(() => null) : null;
+                if (found === null) toast("No internet connection. Kas works offline; check again when you're online.");
+                else if (!found) toast("You're on the latest version");
               }}
             >
               Check for update

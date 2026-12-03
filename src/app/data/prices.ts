@@ -29,8 +29,21 @@ class HttpError extends Error {
   }
 }
 
+/* Phones often say they're online with no real connection (no signal, Wi-Fi
+   without internet), so "offline" is decided by what happened: no server
+   answered at all. Reset at the start of each fetchQuotes(). */
+let answered = false;
+let unreachable = 0;
+
 async function getJSON(url: string): Promise<unknown> {
-  const res = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT), cache: "no-store" });
+  let res: Response;
+  try {
+    res = await fetch(url, { signal: AbortSignal.timeout(TIMEOUT), cache: "no-store" });
+  } catch (err) {
+    unreachable++; // no connection, DNS failure or timeout
+    throw err;
+  }
+  answered = true;
   if (!res.ok) throw new HttpError(res.status);
   return res.json();
 }
@@ -163,9 +176,13 @@ export async function fetchQuotes(holdings: Holding[], server?: string): Promise
   const us = symbolsOf("us");
   if (!crypto.length && !stocks.length && !us.length) return out;
   if (!navigator.onLine) return { ...out, offline: true };
+  answered = false;
+  unreachable = 0;
   await Promise.all([
     crypto.length ? cryptoQuotes(crypto, out) : null,
     stocks.length || us.length ? stockQuotes(stocks, us, server?.trim() || DEFAULT_PRICE_SERVER, out) : null,
   ]);
+  // Nothing answered: that's being offline, not a broken source. Keep the last prices.
+  if (!answered && unreachable > 0) return { quotes: {}, errors: [], offline: true };
   return out;
 }

@@ -166,7 +166,8 @@ function InvestBody({ value: v, onOpen }: { value?: AccountValue; onOpen: (t: Ho
           <>Put in {rp(v.invested)}. Add a holding to see what it's worth.</>
         ) : (
           <>
-            {basis && (
+            {/* No profit until at least one price is known: "Rp 0 (0%)" would be made up */}
+            {basis && v.unpriced < v.holdings.length && (
               <>
                 {basis.label} {rp(basis.amount)} · <Gain value={v.value - basis.amount} pct={(v.value - basis.amount) / basis.amount} /> ·{" "}
               </>
